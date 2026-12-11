@@ -4,7 +4,7 @@ import CoreMedia
 import ScreenCaptureKit
 
 enum RecorderError: LocalizedError {
-    case micDenied, screenDenied, noDisplay
+    case micDenied, screenDenied, noDisplay, noMic
     var errorDescription: String? {
         switch self {
         case .micDenied:
@@ -13,6 +13,8 @@ enum RecorderError: LocalizedError {
             return "System audio access is off. Enable meetPhreak in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and reopen the app."
         case .noDisplay:
             return "No display found to capture system audio from."
+        case .noMic:
+            return "No working microphone input was found."
         }
     }
 }
@@ -38,6 +40,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private var sysFirst: Date?
     private var startedAt = Date()
     private var dir = URL(fileURLWithPath: "/")
+    private var micConverter: MicConverter?
+    private var routeObserver: NSObjectProtocol?
+    private var isRecording = false
 
     /// Called (on any thread) if capture dies mid-meeting, e.g. permission revoked.
     var onFailure: ((String) -> Void)?
@@ -86,24 +91,51 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         do { try await s.startCapture() } catch { throw RecorderError.screenDenied }
         stream = s
 
-        // Microphone.
+        // Microphone. Always written as 16 kHz mono, so a headset connecting mid-call can't break the file.
+        let micURL = directory.appendingPathComponent("you.caf")
+        let file = try AVAudioFile(forWriting: micURL, settings: MicConverter.outputFormat.settings,
+                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        lock.withLock { micFile = file }
+        try installMicTap()
+        try engine.start()
+        isRecording = true
+        // The engine stops itself when the input device changes (AirPods in or out, USB mic unplugged).
+        routeObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+            self?.micRouteChanged()
+        }
+        Recovery.write(SessionInfo(startedAt: startedAt), to: directory)
+    }
+
+    private func installMicTap() throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        let micURL = directory.appendingPathComponent("you.caf")
-        let file = try AVAudioFile(forWriting: micURL, settings: format.settings,
-                                   commonFormat: format.commonFormat, interleaved: format.isInterleaved)
-        lock.withLock { micFile = file }
+        guard let converter = MicConverter(from: format) else { throw RecorderError.noMic }
+        lock.withLock { micConverter = converter }
+        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
             guard let self else { return }
             self.lock.withLock {
+                guard let converted = self.micConverter?.convert(buffer) else { return }
                 if self.micFirst == nil { self.micFirst = Date() }
-                try? self.micFile?.write(from: buffer)
+                try? self.micFile?.write(from: converted)
             }
         }
-        try engine.start()
+    }
+
+    private func micRouteChanged() {
+        guard isRecording else { return }
+        do {
+            try installMicTap()
+            if !engine.isRunning { try engine.start() }
+        } catch {
+            onFailure?("The microphone stopped when the audio device changed (\(error.localizedDescription)). Stop and start again to keep recording your side.")
+        }
     }
 
     func stop() async -> RecordingResult {
+        isRecording = false
+        if let o = routeObserver { NotificationCenter.default.removeObserver(o); routeObserver = nil }
         if let s = stream { try? await s.stopCapture() }
         stream = nil
         engine.inputNode.removeTap(onBus: 0)
@@ -121,6 +153,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
                                              startOffset: max(0, (mFirst ?? startedAt).timeIntervalSince(startedAt)))) }
         if sys { tracks.append(RecordedTrack(url: dir.appendingPathComponent("them.caf"), speaker: .them,
                                              startOffset: max(0, (sFirst ?? startedAt).timeIntervalSince(startedAt)))) }
+        Recovery.write(SessionInfo(startedAt: startedAt, duration: duration,
+                                   tracks: tracks.map { .init(file: $0.url.lastPathComponent, speaker: $0.speaker, startOffset: $0.startOffset) }),
+                       to: dir)
         return RecordingResult(startedAt: startedAt, duration: duration, directory: dir, tracks: tracks)
     }
 

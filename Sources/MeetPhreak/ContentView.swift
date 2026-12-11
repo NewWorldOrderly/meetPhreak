@@ -58,6 +58,36 @@ struct RecorderPanel: View {
     }
 }
 
+/// Recordings whose transcription failed or was interrupted. The audio is kept so nothing is lost.
+struct UnfinishedList: View {
+    @EnvironmentObject var model: AppModel
+    @State private var confirming: String?
+
+    var body: some View {
+        if !model.unfinished.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("UNFINISHED RECORDINGS").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.hot)
+                ForEach(model.unfinished) { p in
+                    HStack {
+                        Text("\(p.id) · \(Formatting.hms(p.duration))")
+                            .font(.system(.callout, design: .monospaced)).foregroundStyle(.white)
+                            .lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 6)
+                        Button("Transcribe") { model.retry(p) }.buttonStyle(SmallLinkStyle())
+                            .disabled(model.phase != .idle)
+                        Button("Delete") { confirming = p.id }.buttonStyle(SmallLinkStyle())
+                            .confirmationDialog("Delete this recording?", isPresented: Binding(
+                                get: { confirming == p.id }, set: { if !$0 { confirming = nil } })) {
+                                Button("Delete audio", role: .destructive) { model.discard(p) }
+                            } message: { Text("The audio can't be recovered.") }
+                    }
+                }
+            }
+            Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+        }
+    }
+}
+
 /// "Save to" dropdown: default, recent folders, a folder picker, reset.
 struct SaveLocation: View {
     @EnvironmentObject var model: AppModel
@@ -203,6 +233,7 @@ struct ContentView: View {
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             SaveLocation()
             NameRow()
+            UnfinishedList()
             RecentList(limit: 6)
         }
         .padding(22)
@@ -222,6 +253,7 @@ struct MenuPopover: View {
             RecorderPanel()
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             SaveLocation()
+            UnfinishedList()
             RecentList(limit: 3, compact: true)
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             HStack {

@@ -4,3 +4,4 @@
 *.wav
 *.caf
 models/
+build/

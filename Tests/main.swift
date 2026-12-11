@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 setenv("MEETPHREAK_SUITE", "test.meetphreak.\(UUID().uuidString)", 1)   // never touch the real app's settings
 
@@ -64,6 +65,59 @@ Paths.setMeetingsDir(nil)
 check(Paths.meetingsDirIsDefault && Paths.recentMeetingsDirs.count == 1, "reset returns to default and keeps the recent")
 Paths.setMeetingsDir(Paths.defaultMeetingsDir)
 check(Paths.recentMeetingsDirs.count == 1, "choosing the default is not added to recents")
+
+// Mic conversion: whatever the input device's format, the output is always 16 kHz mono with the audio intact.
+func tone(rate: Double, channels: AVAudioChannelCount, seconds: Double) -> AVAudioPCMBuffer {
+    let fmt = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: channels, interleaved: false)!
+    let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(rate * seconds))!
+    buf.frameLength = buf.frameCapacity
+    for c in 0..<Int(channels) { for i in 0..<Int(buf.frameLength) {
+        buf.floatChannelData![c][i] = 0.5 * Float(sin(2 * Double.pi * 440 * Double(i) / rate)) } }
+    return buf
+}
+for (rate, ch) in [(48_000.0, 1), (44_100.0, 2), (24_000.0, 1), (16_000.0, 1), (8_000.0, 1)] {
+    // The mic delivers a continuous stream of chunks; nothing may be lost along the way.
+    let chunk = tone(rate: rate, channels: AVAudioChannelCount(ch), seconds: 4096 / rate)
+    let conv = MicConverter(from: chunk.format)
+    var total = 0, rms = 0.0, count = 0
+    for _ in 0..<20 {
+        guard let out = conv?.convert(chunk) else { continue }
+        total += Int(out.frameLength)
+        let d = out.floatChannelData![0]
+        for i in 0..<Int(out.frameLength) { rms += Double(d[i] * d[i]); count += 1 }
+    }
+    let expected = 20.0 * 4096 * 16_000 / rate
+    check(conv != nil && abs(Double(total) - expected) < 800 && (rms / Double(max(count, 1))).squareRoot() > 0.25,
+          "mic \(Int(rate)) Hz x\(ch): 20 chunks stay 16 kHz mono with no lost audio (\(total) of \(Int(expected)))")
+}
+
+// Recovery of interrupted recordings
+func makeCaf(_ url: URL, seconds: Double) {
+    let fmt = MicConverter.outputFormat
+    let f = try! AVAudioFile(forWriting: url, settings: fmt.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    let b = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(16_000 * seconds))!
+    b.frameLength = b.frameCapacity
+    try! f.write(from: b)
+}
+let root = FileManager.default.temporaryDirectory.appendingPathComponent("mp-rec-\(UUID().uuidString)")
+defer { try? FileManager.default.removeItem(at: root) }
+let fm = FileManager.default
+let recA = root.appendingPathComponent("2026-12-11_1411"), recB = root.appendingPathComponent("2026-12-11_1500")
+let recC = root.appendingPathComponent("2026-12-10_0900"), recD = root.appendingPathComponent("2026-12-12_0800")
+for d in [recA, recB, recC, recD] { try! fm.createDirectory(at: d, withIntermediateDirectories: true) }
+makeCaf(recA.appendingPathComponent("you.caf"), seconds: 2); makeCaf(recA.appendingPathComponent("them.caf"), seconds: 2)
+Recovery.write(SessionInfo(startedAt: Date(), duration: 125, title: "Sync",
+                           tracks: [.init(file: "them.caf", speaker: .them, startOffset: 0.4)]), to: recA)
+makeCaf(recC.appendingPathComponent("them.caf"), seconds: 1)          // no session.json: date comes from the name
+makeCaf(recD.appendingPathComponent("you.caf"), seconds: 1)           // the recording in progress
+let found = Recovery.pending(in: root, excluding: recD)               // recB has no audio at all
+check(found.count == 2, "only folders with audio are pending, the active one is excluded")
+check(found.first?.id == "2026-12-11_1411" && found.first?.title == "Sync" && found.first?.duration == 125, "session info is used")
+check(found.first?.tracks.first { $0.speaker == .them }?.startOffset == 0.4 && found.first?.tracks.count == 2, "track offsets are restored")
+check(found.last?.id == "2026-12-10_0900" && found.last?.tracks.map(\.speaker) == [.them]
+      && abs(found.last!.duration - 1) < 0.1, "no session.json: duration measured, date from folder name")
+Recovery.setTitle("Renamed", in: recA)
+check(Recovery.read(from: recA)?.title == "Renamed", "title can be updated for a retry")
 
 UserDefaults().removePersistentDomain(forName: ProcessInfo.processInfo.environment["MEETPHREAK_SUITE"]!)
 // Echo removal, using the real text from a speaker-and-mic test (the clip played out loud, mic heard it).

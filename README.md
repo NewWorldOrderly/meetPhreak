@@ -5,21 +5,31 @@ or anything else) and turns it into a transcript on this Mac. No subscription, n
 
 Plan: `projects/meetphreak.md` in the projects repo.
 
-## Install (any Apple Silicon Mac, macOS 14+)
+## Install (Apple Silicon Mac, macOS 14+)
 
-    git clone git@github.com:NewWorldOrderly/meetPhreak.git && cd meetPhreak && ./install.sh
+One line in Terminal. It downloads the latest release and installs it to `/Applications`:
 
-Installs whisper.cpp (Homebrew), downloads the 1.5 GB model once, builds the app, copies it to
-`/Applications`. Needs Homebrew and Apple's command line tools (the script prompts for the latter).
-`./install.sh uninstall` removes the app and keeps transcripts and the model.
+    curl -fsSL https://raw.githubusercontent.com/NewWorldOrderly/meetPhreak/main/get.sh | bash
 
+No Homebrew or developer tools needed: the transcription engine is inside the app. On first launch it asks
+for your name (used to label your side of the transcript), then downloads the speech model once (1.5 GB,
+checked against a known SHA-256). On the first recording macOS asks for **Microphone** and
+**Screen & System Audio Recording** (how call audio is captured; no video is recorded). Approve both, then
+quit and reopen the app once.
+
+Prefer a browser download? Get `meetPhreak.zip` from the Releases page and move the app to Applications.
+The app isn't notarized (that needs a paid Apple Developer account), so macOS blocks a browser-downloaded
+copy the first time: open **System Settings > Privacy & Security** and click **Open Anyway**.
+
+Shortcut: **Control-Option-Command-R** starts/stops. The menu bar ghost opens a quick popover with the record
+button; it turns hot pink while recording.
+
+### Building from source (developers)
+
+    ./install.sh          # needs Homebrew (whisper-cpp is copied into the app at build time) and Apple's command line tools
     ./build.sh            # build only: build/meetPhreak.app
     scripts/test.sh       # unit tests (plain swiftc; no SwiftPM or XCTest needed)
-
-On first use macOS asks for **Microphone** and **Screen & System Audio Recording** (how call audio is
-captured; no video is recorded). Approve both, then quit and reopen the app once.
-Shortcut: **Control-Option-Command-R** starts/stops. The menu bar icon (the phantom) opens a quick
-popover with the record button; it turns hot pink while recording.
+    scripts/release.sh 0.2.0   # test, build, and publish a GitHub release
 
 Look: yellow and purple after the *Hackers* posters (`Sources/MeetPhreak/Theme.swift`). The app icon is
 drawn by `scripts/IconGen.swift`; `scripts/make-icon.sh` regenerates `Resources/AppIcon.icns`.
@@ -48,6 +58,8 @@ identification, meeting auto-detect, live captions.
   recording, the Dock icon also gets a red dot and a "REC" badge, and ⌃⌥⌘R works regardless.
 - Save location: the **Save to** dropdown (window and popover) picks the folder, remembers recent ones, and
   can reset to the default `~/Documents/Meetings`. Stored in the `app.meetphreak` defaults domain.
+- Interrupted or failed transcriptions keep their audio and show under **Unfinished recordings** with Transcribe and Delete.
+- If a headset connects or disconnects mid-call, the mic recording continues (always saved as 16 kHz mono).
 - Recordings of 15 seconds or less are discarded entirely: no transcript, folder, or audio.
 - Give a meeting a title in the text box: the folder becomes `2026-12-11_1402 Weekly sync`.
 

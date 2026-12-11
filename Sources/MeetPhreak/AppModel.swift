@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published var error: String?
     @Published var notice: String?
     @Published var recent: [MeetingEntry] = []
+    @Published var unfinished: [PendingRecording] = []
+    private var activeDir: URL?
     @Published var meetingsDir = Paths.meetingsDir
     @Published var needsName = !Paths.hasUserName
     @Published var userName = Paths.hasUserName ? Paths.userName : ""
@@ -30,6 +32,7 @@ final class AppModel: ObservableObject {
 
     init() {
         refreshRecent()
+        refreshUnfinished()
         startModelCheck()
         recorder.onFailure = { [weak self] msg in Task { @MainActor in self?.error = msg } }
         hotKey = HotKey { [weak self] in Task { @MainActor in self?.toggle() } }
@@ -56,6 +59,7 @@ final class AppModel: ObservableObject {
     private func start() {
         error = nil; notice = nil
         let dir = Paths.recordingsDir.appendingPathComponent(Paths.folderName(for: Date()))
+        activeDir = dir
         Task {
             do {
                 try await recorder.start(in: dir)
@@ -66,6 +70,7 @@ final class AppModel: ObservableObject {
                 }
             } catch {
                 try? FileManager.default.removeItem(at: dir)   // a failed start leaves nothing behind
+                activeDir = nil
                 self.error = error.localizedDescription
             }
         }
@@ -77,29 +82,59 @@ final class AppModel: ObservableObject {
         let meetingTitle = title
         Task {
             let result = await recorder.stop()
-            if Pipeline.discardIfTooShort(duration: result.duration, deleting: [result.directory]) {
-                notice = "Recording was \(Pipeline.minimumDuration.formatted())s or shorter, so it was discarded."
+            activeDir = nil
+            if !meetingTitle.isEmpty { Recovery.setTitle(meetingTitle, in: result.directory) }   // kept if a retry is needed
+            if await transcribe(directory: result.directory, startedAt: result.startedAt,
+                                duration: result.duration, tracks: result.tracks, title: meetingTitle) {
                 title = ""
-                phase = .idle
-                return
-            }
-            do {
-                let folder = try await Task.detached(priority: .userInitiated) { () -> URL in
-                    let runner = try WhisperRunner()
-                    return try Pipeline.run(tracks: result.tracks, startedAt: result.startedAt,
-                                            duration: result.duration, title: meetingTitle, runner: runner,
-                                            workDir: result.directory.appendingPathComponent("work"),
-                                            deleteOnSuccess: result.directory)
-                }.value
-                title = ""
-                notice = "Saved \(folder.lastPathComponent)"
-                refreshRecent()
-                NSWorkspace.shared.open(folder.appendingPathComponent("transcript.md"))
-            } catch {
-                self.error = "\(error.localizedDescription)\nYour audio was kept at \(result.directory.path)"
             }
             phase = .idle
+            refreshUnfinished()
         }
+    }
+
+    /// Shared by "stop" and "retry". Returns true when the recording is dealt with (saved or discarded).
+    private func transcribe(directory: URL, startedAt: Date, duration: TimeInterval,
+                            tracks: [RecordedTrack], title: String?) async -> Bool {
+        if Pipeline.discardIfTooShort(duration: duration, deleting: [directory]) {
+            notice = "Recording was \(Pipeline.minimumDuration.formatted())s or shorter, so it was discarded."
+            return true
+        }
+        do {
+            let folder = try await Task.detached(priority: .userInitiated) { () -> URL in
+                let runner = try WhisperRunner()
+                return try Pipeline.run(tracks: tracks, startedAt: startedAt, duration: duration,
+                                        title: title, runner: runner,
+                                        workDir: directory.appendingPathComponent("work"),
+                                        deleteOnSuccess: directory)
+            }.value
+            notice = "Saved \(folder.lastPathComponent)"
+            refreshRecent()
+            NSWorkspace.shared.open(folder.appendingPathComponent("transcript.md"))
+            return true
+        } catch {
+            self.error = "\(error.localizedDescription)\nYour audio was kept. Press Transcribe under Unfinished recordings to try again."
+            return false
+        }
+    }
+
+    func refreshUnfinished() { unfinished = Recovery.pending(in: Paths.recordingsDir, excluding: activeDir) }
+
+    func retry(_ p: PendingRecording) {
+        guard phase == .idle else { return }
+        error = nil; notice = nil
+        phase = .transcribing
+        Task {
+            _ = await transcribe(directory: p.dir, startedAt: p.startedAt, duration: p.duration,
+                                 tracks: p.tracks, title: p.title)
+            phase = .idle
+            refreshUnfinished()
+        }
+    }
+
+    func discard(_ p: PendingRecording) {
+        try? FileManager.default.removeItem(at: p.dir)
+        refreshUnfinished()
     }
 
     /// The menu bar can be too crowded to show our icon (the notch hides what doesn't fit), so recording
