@@ -32,24 +32,22 @@ extension Theme {
     static let nsHot = NSColor(red: 1.0, green: 0.18, blue: 0.43, alpha: 1)
 }
 
-/// The meetPhreak mark: five audio bars. A template (auto black/white) in the menu bar when idle,
+/// The meetPhreak mark: a little phantom. A template (auto black/white) in the menu bar when idle,
 /// hot pink while recording so it is obvious at a glance.
 enum MenuIcon {
-    static let heights: [CGFloat] = [0.35, 0.65, 1.0, 0.55, 0.3]
-
     static func image(recording: Bool, template: Bool = true, tint: NSColor? = nil, size: CGFloat = 18) -> NSImage {
         let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
-            let color = recording ? Theme.nsHot : (tint ?? .black)
-            color.setFill()
-            let barW = rect.width * 0.12, gap = rect.width * 0.075
-            let total = CGFloat(heights.count) * barW + CGFloat(heights.count - 1) * gap
-            var x = (rect.width - total) / 2
-            for h in heights {
-                let bh = rect.height * 0.8 * h
-                NSBezierPath(roundedRect: NSRect(x: x, y: (rect.height - bh) / 2, width: barW, height: bh),
-                             xRadius: barW / 2, yRadius: barW / 2).fill()
-                x += barW + gap
+            (recording ? Theme.nsHot : (tint ?? .black)).setFill()
+            let w = rect.width * 0.72, h = rect.height * 0.92
+            let cx = rect.midX, cy = rect.midY
+            let path = Ghost.path(centerX: cx, centerY: cy, width: w, height: h)
+            // eyes are holes, so the menu bar shows through them
+            let ew = w * 0.17, eh = h * 0.24
+            for dx in [-w * 0.2, w * 0.2] {
+                path.appendOval(in: NSRect(x: cx + dx - ew / 2, y: cy + h * 0.1, width: ew, height: eh))
             }
+            path.windingRule = .evenOdd
+            path.fill()
             return true
         }
         img.isTemplate = template && !recording

@@ -18,7 +18,7 @@ Installs whisper.cpp (Homebrew), downloads the 1.5 GB model once, builds the app
 
 On first use macOS asks for **Microphone** and **Screen & System Audio Recording** (how call audio is
 captured; no video is recorded). Approve both, then quit and reopen the app once.
-Shortcut: **Control-Option-Command-R** starts/stops. The menu bar icon (five audio bars) opens a quick
+Shortcut: **Control-Option-Command-R** starts/stops. The menu bar icon (the phantom) opens a quick
 popover with the record button; it turns hot pink while recording.
 
 Look: yellow and purple after the *Hackers* posters (`Sources/MeetPhreak/Theme.swift`). The app icon is
