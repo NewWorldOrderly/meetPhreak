@@ -18,6 +18,8 @@ final class AppModel: ObservableObject {
     @Published var notice: String?
     @Published var recent: [MeetingEntry] = []
     @Published var meetingsDir = Paths.meetingsDir
+    @Published var needsName = !Paths.hasUserName
+    @Published var userName = Paths.hasUserName ? Paths.userName : ""
     @Published var recentDirs = Paths.recentMeetingsDirs
 
     private let recorder = Recorder()
@@ -131,6 +133,25 @@ final class AppModel: ObservableObject {
         panel.directoryURL = FileManager.default.fileExists(atPath: meetingsDir.path)
             ? meetingsDir : meetingsDir.deletingLastPathComponent()
         if panel.runModal() == .OK, let url = panel.url { setLocation(url) }
+    }
+
+    func saveName(_ raw: String) {
+        let clean = Paths.safeName(raw)
+        guard !clean.isEmpty else { return }
+        Paths.setUserName(clean)
+        userName = clean
+        needsName = false
+    }
+
+    /// Puts the transcript on the clipboard, ready to paste into ChatGPT or Claude.
+    func copyTranscript(_ m: MeetingEntry) {
+        guard let text = try? String(contentsOf: m.transcript, encoding: .utf8) else {
+            error = "Couldn't read \(m.transcript.lastPathComponent)."; return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        error = nil
+        notice = "Copied \(m.id) to the clipboard"
     }
 
     func openMeetingsFolder() { NSWorkspace.shared.open(Paths.ensureMeetingsDir()) }

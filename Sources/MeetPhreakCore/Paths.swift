@@ -63,6 +63,21 @@ public enum Paths {
         return supportDir.appendingPathComponent("models/ggml-large-v3-turbo.bin")
     }
 
+    /// How the microphone speaker is labeled in transcripts. Asked for on first launch.
+    public static var userName: String {
+        if let n = env["MEETPHREAK_NAME"], !safeName(n).isEmpty { return safeName(n) }
+        let n = safeName(store.string(forKey: "userName") ?? "")
+        return n.isEmpty ? "Me" : n
+    }
+    public static var hasUserName: Bool { !safeName(store.string(forKey: "userName") ?? "").isEmpty }
+    public static func setUserName(_ name: String) { store.set(safeName(name), forKey: "userName") }
+
+    /// One line, no colons (they would read as a second label), at most 40 characters.
+    public static func safeName(_ raw: String) -> String {
+        let cleaned = raw.unicodeScalars.map { CharacterSet.controlCharacters.union(.newlines).contains($0) || $0 == ":" ? " " : String($0) }.joined()
+        return String(cleaned.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ").prefix(40))
+    }
+
     public static var language: String { env["MEETPHREAK_LANG"] ?? "en" }
 
     public static func whisperCLI() -> URL? {

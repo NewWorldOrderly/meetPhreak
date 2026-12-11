@@ -12,7 +12,6 @@ func seg(_ s: Double, _ e: Double, _ who: Speaker, _ t: String) -> Segment {
 }
 
 check(Formatting.hms(3723) == "01:02:03", "hms")
-check(Formatting.srtTime(3.5) == "00:00:03,500", "srt time")
 
 let m = Merge.merge([seg(5, 6, .you, " Hi "), seg(0, 1, .you, "[BLANK_AUDIO]")], [seg(2, 4, .them, "Hello")])
 check(m.map(\.text) == ["Hello", "Hi"] && m.map(\.speaker) == [.them, .you], "merge orders by time, drops silence, trims")
@@ -21,10 +20,12 @@ let c = Merge.coalesce([seg(0, 1, .you, "a"), seg(2, 3, .you, "b"), seg(10, 11, 
 check(c.map(\.text) == ["a b", "c", "d"], "coalesce joins short gaps only")
 
 let s = [seg(0, 2, .you, "Hi"), seg(3, 5, .them, "Hello")]
-let md = Formatting.markdown(s, title: "T", duration: 5)
-check(md.contains("**[00:00:00] You:** Hi") && md.contains("**[00:00:03] Them:** Hello"), "markdown")
-check(Formatting.srt(s).contains("2\n00:00:03,000 --> 00:00:05,000\nThem: Hello"), "srt")
-check(Formatting.plainText(s).hasPrefix("[00:00:00] You: Hi\n"), "plain text")
+let doc = Formatting.transcript(s, title: "Weekly sync", duration: 5, date: "2026-12-11 14:02",
+                                labels: Formatting.Labels(you: "Bryan"))
+check(doc.hasPrefix("# Weekly sync\n\nDate: 2026-12-11 14:02\nDuration: 00:00:05\n"), "transcript header")
+check(doc.contains("Participants: Bryan (microphone); Others (everyone else on the call"), "transcript names participants")
+check(doc.contains("\n[00:00:00] Bryan: Hi\n[00:00:03] Others: Hello\n"), "transcript turns are plain lines")
+check(!doc.contains("**") && !doc.contains("You:"), "no markdown bold and no ambiguous 'You'")
 
 let json = #"{"transcription":[{"offsets":{"from":1000,"to":2500},"text":" Hello there"}]}"#
 let parsed = try! WhisperRunner.parse(json: Data(json.utf8), speaker: .you, offset: 0.5)
@@ -43,7 +44,6 @@ check(Paths.safeTitle(String(repeating: "x", count: 200)).count == 80, "safeTitl
 let d = Date(timeIntervalSince1970: 0)
 check(Paths.folderName(for: d, title: "  ").count == Paths.folderName(for: d).count, "blank title keeps the plain date name")
 check(Paths.folderName(for: d, title: "Sync").hasSuffix("_" + Paths.folderName(for: d).split(separator: "_").last! + " Sync"), "title is appended after the date")
-check(Formatting.markdown(s, title: "T", duration: 5, date: "2026-12-11 14:02").contains("Date: 2026-12-11 14:02\nDuration"), "markdown date line")
 
 check(Pipeline.isTooShort(15) && Pipeline.isTooShort(3) && !Pipeline.isTooShort(15.5), "15 seconds or less is too short")
 let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -66,4 +66,27 @@ Paths.setMeetingsDir(Paths.defaultMeetingsDir)
 check(Paths.recentMeetingsDirs.count == 1, "choosing the default is not added to recents")
 
 UserDefaults().removePersistentDomain(forName: ProcessInfo.processInfo.environment["MEETPHREAK_SUITE"]!)
+// Echo removal, using the real text from a speaker-and-mic test (the clip played out loud, mic heard it).
+let them2 = [seg(30, 33, .them, "You get one call. Uno. Understand?"),
+             seg(60, 85, .them, "Hello, operator services. Hello, operator? I'm having trouble dialing a number. What number please? 555-4202. Hey, it's me. Freak? I'm freaking. He gave me the disc with the file he copied, and now I'm in jail. And this stuff I didn't even do, like, get this, inserting some virus called Da Vinci? And they keep asking about you guys."),
+             seg(89, 93, .them, "You think they're going to bust us? Yeah. You better figure out what's on that disc, because we're being framed. It's in that place where I put that thing that time.")]
+let you2 = [seg(0, 28, .you, "Okay, I'm testing out the recording here on Meet Freak, a new app that I created."),
+            seg(57, 60, .you, "He is doing his phone call."),
+            seg(85, 89, .you, "We're going to do like, get this, inserting some virus called Da Vinci, and they keep asking about you guys."),
+            seg(93, 100, .you, "because we're being framed. It's in that place where I put that thing that time.")]
+let kept = Merge.removeEcho(you: you2, them: them2).map(\.text)
+check(kept.count == 2 && kept[0].hasPrefix("Okay, I'm testing") && kept[1] == "He is doing his phone call.", "echo lines dropped, real speech kept")
+check(Merge.removeEcho(you: [seg(10, 12, .you, "Yeah I agree with that plan")], them: [seg(10, 14, .them, "We should ship it on Friday after testing")]).count == 1, "talking over each other is not echo")
+check(Merge.removeEcho(you: [seg(10, 11, .you, "Yeah")], them: [seg(10, 14, .them, "Yeah")]).count == 1, "very short lines are kept")
+
+// Whisper artifacts
+check(Merge.clean([seg(0, 1, .them, "Thanks for watching!"), seg(2, 3, .them, "Real words here")]).count == 1, "video artifact removed")
+check(Merge.clean((0..<5).map { seg(Double($0), Double($0) + 1, .them, "Thank you.") }).count == 1, "looping repeats collapse to one")
+check(Merge.clean([seg(0, 1, .you, "Okay."), seg(2, 3, .you, "Okay.")]).count == 2, "two repeats are real speech")
+
+// Names
+check(Paths.userName == "Me" && !Paths.hasUserName, "name defaults to Me until set")
+Paths.setUserName("  Bryan: D\n ")
+check(Paths.userName == "Bryan D" && Paths.hasUserName, "name is cleaned and stored")
+
 exit(failures == 0 ? 0 : 1)

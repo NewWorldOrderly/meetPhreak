@@ -1,33 +1,32 @@
 import Foundation
 
 public enum Formatting {
+    /// How each speaker is named in the transcript.
+    public struct Labels {
+        public var you: String
+        public var others: String
+        public init(you: String = "Me", others: String = "Others") { self.you = you; self.others = others }
+        func name(_ s: Speaker) -> String { s == .you ? you : others }
+    }
+
     public static func hms(_ t: TimeInterval) -> String {
         let total = Int(max(0, t))
         return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
     }
 
-    public static func srtTime(_ t: TimeInterval) -> String {
-        let ms = Int((max(0, t) * 1000).rounded())
-        return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms % 3_600_000) / 60_000, (ms % 60_000) / 1000, ms % 1000)
-    }
-
-    public static func markdown(_ segments: [Segment], title: String, duration: TimeInterval, date: String? = nil) -> String {
+    /// The transcript, written to be pasted into ChatGPT or Claude: a short header that says what the file
+    /// is and who is who, then one plain line per turn. No markup, so no tokens are wasted on it.
+    public static func transcript(_ segments: [Segment], title: String, duration: TimeInterval,
+                                  date: String, labels: Labels = Labels()) -> String {
         var out = "# \(title)\n\n"
-        if let date { out += "Date: \(date)\n" }
-        out += "Duration: \(hms(duration))\n\n"
+        out += "Date: \(date)\n"
+        out += "Duration: \(hms(duration))\n"
+        out += "Participants: \(labels.you) (microphone); \(labels.others) (everyone else on the call, from system audio)\n"
+        out += "Note: Automatic speech-to-text transcript, so it may contain errors. Speaker labels come from the audio source, "
+        out += "not voice identification, so \"\(labels.others)\" may be more than one person.\n\n"
         for s in Merge.coalesce(segments) {
-            out += "**[\(hms(s.start))] \(s.speaker.rawValue):** \(s.text)\n\n"
+            out += "[\(hms(s.start))] \(labels.name(s.speaker)): \(s.text)\n"
         }
         return out
-    }
-
-    public static func plainText(_ segments: [Segment]) -> String {
-        Merge.coalesce(segments).map { "[\(hms($0.start))] \($0.speaker.rawValue): \($0.text)" }.joined(separator: "\n") + "\n"
-    }
-
-    public static func srt(_ segments: [Segment]) -> String {
-        segments.enumerated().map { i, s in
-            "\(i + 1)\n\(srtTime(s.start)) --> \(srtTime(max(s.end, s.start + 0.5)))\n\(s.speaker.rawValue): \(s.text)\n"
-        }.joined(separator: "\n")
     }
 }

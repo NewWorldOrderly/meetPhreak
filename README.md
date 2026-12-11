@@ -31,8 +31,9 @@ drawn by `scripts/IconGen.swift`; `scripts/make-icon.sh` regenerates `Resources/
 - **Transcript is the product.** Audio is temporary: deleted only after the transcript is
   written successfully; kept if transcription fails so it can be retried.
 - **Data lives outside this repo:** `~/Documents/Meetings/YYYY-MM-DD_HHMM/` (default; changeable in the app)
-  (`transcript.md`, `transcript.txt`, `transcript.srt`, `meta.json`). Nothing personal is committed.
-- **Two tracks:** mic = "You", system audio = "Them". Transcribed separately, merged by timestamp.
+  (`transcript.md`, `meta.json`). Nothing personal is committed.
+- **Two tracks:** mic = your name (asked on first launch), system audio = "Others". Transcribed separately, merged by timestamp, with mic lines that merely echo the call removed.
+- **Written for LLMs:** `transcript.md` has a short header (date, duration, who is who, a note that it is automatic) then plain `[HH:MM:SS] Name: text` lines. Use **Copy** next to a meeting to paste it into ChatGPT or Claude.
 
 ## v1 scope
 

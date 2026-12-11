@@ -58,17 +58,15 @@ public enum Pipeline {
         let when = df.string(from: startedAt)
         let heading = cleanTitle.isEmpty ? "Meeting \(when)" : cleanTitle
 
-        try Formatting.markdown(segments, title: heading, duration: total, date: when)
+        let labels = Formatting.Labels(you: Paths.userName)
+        try Formatting.transcript(segments, title: heading, duration: total, date: when, labels: labels)
             .write(to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8)
-        try Formatting.plainText(segments)
-            .write(to: folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
-        try Formatting.srt(segments)
-            .write(to: folder.appendingPathComponent("transcript.srt"), atomically: true, encoding: .utf8)
 
         let meta: [String: Any] = [
             "started_at": ISO8601DateFormatter().string(from: startedAt),
             "duration_seconds": Int(total),
             "title": cleanTitle,
+            "you_label": labels.you,
             "model": runner.model.lastPathComponent,
             "language": runner.language,
             "tracks": tracks.map { $0.speaker.rawValue },

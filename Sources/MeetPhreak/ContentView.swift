@@ -5,6 +5,10 @@ struct RecorderPanel: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        if model.needsName { NamePrompt() } else { recorder }
+    }
+
+    private var recorder: some View {
         VStack(spacing: 14) {
             Text(Formatting.hms(model.elapsed))
                 .font(.system(size: 44, weight: .light, design: .monospaced))
@@ -83,9 +87,50 @@ struct SaveLocation: View {
     }
 }
 
+/// Shown on first launch: the name that labels the microphone side of every transcript.
+struct NamePrompt: View {
+    @EnvironmentObject var model: AppModel
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("WHAT'S YOUR NAME?").font(.system(.headline, design: .monospaced)).foregroundStyle(Theme.yellow)
+            Text("Your side of each call is labeled with it, so ChatGPT or Claude can tell who said what. You can change it later.")
+                .font(.callout).foregroundStyle(.white.opacity(0.8)).fixedSize(horizontal: false, vertical: true)
+            TextField("Your name", text: $draft)
+                .textFieldStyle(.plain).font(.system(.body, design: .monospaced)).foregroundStyle(.white)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.ink.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.magenta.opacity(0.6), lineWidth: 1))
+                .onSubmit { model.saveName(draft) }
+            Button("CONTINUE") { model.saveName(draft) }
+                .buttonStyle(NeonButtonStyle())
+                .disabled(Paths.safeName(draft).isEmpty)
+        }
+    }
+}
+
+/// Lets the name be changed after first launch.
+struct NameRow: View {
+    @EnvironmentObject var model: AppModel
+    @State private var draft = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("YOUR NAME").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.magenta)
+            TextField("Your name", text: $draft)
+                .textFieldStyle(.plain).font(.system(.callout, design: .monospaced)).foregroundStyle(Theme.yellow)
+                .onSubmit { model.saveName(draft) }
+                .onAppear { draft = model.userName }
+                .onChange(of: model.userName) { _, new in draft = new }
+        }
+    }
+}
+
 struct RecentList: View {
     @EnvironmentObject var model: AppModel
     var limit: Int
+    var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -100,10 +145,14 @@ struct RecentList: View {
                 ForEach(model.recent.prefix(limit)) { m in
                     HStack {
                         Text(m.id).font(.system(.callout, design: .monospaced)).foregroundStyle(.white)
-                        Spacer()
-                        Button("Transcript") { NSWorkspace.shared.open(m.transcript) }.buttonStyle(SmallLinkStyle())
-                        Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([m.folder]) }
-                            .buttonStyle(SmallLinkStyle())
+                            .lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 6)
+                        Button("Copy") { model.copyTranscript(m) }.buttonStyle(SmallLinkStyle())
+                        Button("Open") { NSWorkspace.shared.open(m.transcript) }.buttonStyle(SmallLinkStyle())
+                        if !compact {
+                            Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([m.folder]) }
+                                .buttonStyle(SmallLinkStyle())
+                        }
                     }
                 }
             }
@@ -122,6 +171,7 @@ struct ContentView: View {
             RecorderPanel()
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             SaveLocation()
+            NameRow()
             RecentList(limit: 6)
         }
         .padding(22)
@@ -141,7 +191,7 @@ struct MenuPopover: View {
             RecorderPanel()
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             SaveLocation()
-            RecentList(limit: 3)
+            RecentList(limit: 3, compact: true)
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             HStack {
                 Button("Open window") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
