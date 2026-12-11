@@ -1,0 +1,39 @@
+import Foundation
+
+// Minimal test runner: SwiftPM and XCTest are not dependable on a Command Line Tools-only Mac.
+// Compiled together with Sources/MeetPhreakCore by scripts/test.sh.
+var failures = 0
+func check(_ cond: @autoclosure () -> Bool, _ name: String, line: Int = #line) {
+    if cond() { print("ok   \(name)") } else { print("FAIL \(name) (line \(line))"); failures += 1 }
+}
+func seg(_ s: Double, _ e: Double, _ who: Speaker, _ t: String) -> Segment {
+    Segment(start: s, end: e, speaker: who, text: t)
+}
+
+check(Formatting.hms(3723) == "01:02:03", "hms")
+check(Formatting.srtTime(3.5) == "00:00:03,500", "srt time")
+
+let m = Merge.merge([seg(5, 6, .you, " Hi "), seg(0, 1, .you, "[BLANK_AUDIO]")], [seg(2, 4, .them, "Hello")])
+check(m.map(\.text) == ["Hello", "Hi"] && m.map(\.speaker) == [.them, .you], "merge orders by time, drops silence, trims")
+
+let c = Merge.coalesce([seg(0, 1, .you, "a"), seg(2, 3, .you, "b"), seg(10, 11, .you, "c"), seg(11, 12, .them, "d")])
+check(c.map(\.text) == ["a b", "c", "d"], "coalesce joins short gaps only")
+
+let s = [seg(0, 2, .you, "Hi"), seg(3, 5, .them, "Hello")]
+let md = Formatting.markdown(s, title: "T", duration: 5)
+check(md.contains("**[00:00:00] You:** Hi") && md.contains("**[00:00:03] Them:** Hello"), "markdown")
+check(Formatting.srt(s).contains("2\n00:00:03,000 --> 00:00:05,000\nThem: Hello"), "srt")
+check(Formatting.plainText(s).hasPrefix("[00:00:00] You: Hi\n"), "plain text")
+
+let json = #"{"transcription":[{"offsets":{"from":1000,"to":2500},"text":" Hello there"}]}"#
+let parsed = try! WhisperRunner.parse(json: Data(json.utf8), speaker: .you, offset: 0.5)
+check(parsed == [seg(1.5, 3.0, .you, " Hello there")], "whisper JSON parse applies track offset")
+check((try? WhisperRunner.parse(json: Data("{}".utf8), speaker: .you, offset: 0)) == nil, "bad whisper JSON throws")
+
+let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+defer { try? FileManager.default.removeItem(at: tmp) }
+let a = try! Paths.uniqueFolder(in: tmp, name: "x")
+let b = try! Paths.uniqueFolder(in: tmp, name: "x")
+check(a.lastPathComponent == "x" && b.lastPathComponent == "x-2", "unique folder adds suffix")
+
+exit(failures == 0 ? 0 : 1)
