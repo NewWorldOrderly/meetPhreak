@@ -44,4 +44,11 @@ check(Paths.folderName(for: d, title: "  ").count == Paths.folderName(for: d).co
 check(Paths.folderName(for: d, title: "Sync").hasSuffix("_" + Paths.folderName(for: d).split(separator: "_").last! + " Sync"), "title is appended after the date")
 check(Formatting.markdown(s, title: "T", duration: 5, date: "2026-12-11 14:02").contains("Date: 2026-12-11 14:02\nDuration"), "markdown date line")
 
+check(Pipeline.isTooShort(15) && Pipeline.isTooShort(3) && !Pipeline.isTooShort(15.5), "15 seconds or less is too short")
+let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+try! FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+FileManager.default.createFile(atPath: scratch.appendingPathComponent("you.caf").path, contents: Data([1]))
+check(!Pipeline.discardIfTooShort(duration: 60, deleting: [scratch]) && FileManager.default.fileExists(atPath: scratch.path), "long recording is kept")
+check(Pipeline.discardIfTooShort(duration: 10, deleting: [scratch]) && !FileManager.default.fileExists(atPath: scratch.path), "short recording is deleted")
+
 exit(failures == 0 ? 0 : 1)

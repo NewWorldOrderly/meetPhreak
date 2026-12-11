@@ -12,6 +12,19 @@ public struct RecordedTrack {
 }
 
 public enum Pipeline {
+    /// Recordings this long or shorter are thrown away: no transcript, no folder, no audio.
+    public static let minimumDuration: TimeInterval = 15
+
+    public static func isTooShort(_ duration: TimeInterval) -> Bool { duration <= minimumDuration }
+
+    /// If the recording is too short, deletes every directory given and returns true.
+    @discardableResult
+    public static func discardIfTooShort(duration: TimeInterval, deleting dirs: [URL]) -> Bool {
+        guard isTooShort(duration) else { return false }
+        for d in dirs { try? FileManager.default.removeItem(at: d) }
+        return true
+    }
+
     /// Transcribes each track, merges them, and writes the meeting folder.
     /// `deleteOnSuccess` (the temporary recording folder) is removed only after every output file is written.
     @discardableResult

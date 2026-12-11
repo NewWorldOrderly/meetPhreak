@@ -48,6 +48,7 @@ final class AppModel: ObservableObject {
                     Task { @MainActor in self?.elapsed += 1 }
                 }
             } catch {
+                try? FileManager.default.removeItem(at: dir)   // a failed start leaves nothing behind
                 self.error = error.localizedDescription
             }
         }
@@ -59,6 +60,12 @@ final class AppModel: ObservableObject {
         let meetingTitle = title
         Task {
             let result = await recorder.stop()
+            if Pipeline.discardIfTooShort(duration: result.duration, deleting: [result.directory]) {
+                notice = "Recording was \(Pipeline.minimumDuration.formatted())s or shorter, so it was discarded."
+                title = ""
+                phase = .idle
+                return
+            }
             do {
                 let folder = try await Task.detached(priority: .userInitiated) { () -> URL in
                     let runner = try WhisperRunner()

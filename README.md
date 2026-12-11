@@ -45,6 +45,7 @@ identification, meeting auto-detect, live captions.
 - **Menu bar icon hidden?** On a MacBook with a notch, macOS drops menu bar icons that don't fit, newest
   first. Hold ⌘ and drag other icons off the bar, or hide some under System Settings > Menu Bar. While
   recording, the Dock icon also gets a red dot and a "REC" badge, and ⌃⌥⌘R works regardless.
+- Recordings of 15 seconds or less are discarded entirely: no transcript, folder, or audio.
 - Give a meeting a title in the text box: the folder becomes `2026-12-11_1402 Weekly sync`.
 
 - System audio is *all* system audio (music, notifications), not one app.
