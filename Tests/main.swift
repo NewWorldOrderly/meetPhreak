@@ -1,4 +1,5 @@
 import Foundation
+setenv("MEETPHREAK_SUITE", "test.meetphreak.\(UUID().uuidString)", 1)   // never touch the real app's settings
 
 // Minimal test runner: SwiftPM and XCTest are not dependable on a Command Line Tools-only Mac.
 // Compiled together with Sources/MeetPhreakCore by scripts/test.sh.
@@ -51,4 +52,18 @@ FileManager.default.createFile(atPath: scratch.appendingPathComponent("you.caf")
 check(!Pipeline.discardIfTooShort(duration: 60, deleting: [scratch]) && FileManager.default.fileExists(atPath: scratch.path), "long recording is kept")
 check(Pipeline.discardIfTooShort(duration: 10, deleting: [scratch]) && !FileManager.default.fileExists(atPath: scratch.path), "short recording is deleted")
 
+let chosen = FileManager.default.temporaryDirectory.appendingPathComponent("mp-chosen-\(UUID().uuidString)")
+try! FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: chosen) }
+check(Paths.meetingsDirIsDefault, "default location when nothing is chosen")
+check(Paths.isUsableFolder(chosen) && !Paths.isUsableFolder(chosen.appendingPathComponent("nope")), "folder must exist to be usable")
+Paths.setMeetingsDir(chosen)
+check(Paths.meetingsDir.path == chosen.path && !Paths.meetingsDirIsDefault, "chosen location is used")
+check(Paths.recentMeetingsDirs.first?.path == chosen.path, "chosen location is remembered as recent")
+Paths.setMeetingsDir(nil)
+check(Paths.meetingsDirIsDefault && Paths.recentMeetingsDirs.count == 1, "reset returns to default and keeps the recent")
+Paths.setMeetingsDir(Paths.defaultMeetingsDir)
+check(Paths.recentMeetingsDirs.count == 1, "choosing the default is not added to recents")
+
+UserDefaults().removePersistentDomain(forName: ProcessInfo.processInfo.environment["MEETPHREAK_SUITE"]!)
 exit(failures == 0 ? 0 : 1)

@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published var error: String?
     @Published var notice: String?
     @Published var recent: [MeetingEntry] = []
+    @Published var meetingsDir = Paths.meetingsDir
+    @Published var recentDirs = Paths.recentMeetingsDirs
 
     private let recorder = Recorder()
     private var timer: Timer?
@@ -104,9 +106,38 @@ final class AppModel: ObservableObject {
         }
     }()
 
+    /// nil = back to the default folder.
+    func setLocation(_ url: URL?) {
+        if let url, !Paths.isUsableFolder(url) {
+            error = "Can't save to \(Paths.abbreviated(url)): the folder doesn't exist or isn't writable."
+            return
+        }
+        error = nil
+        Paths.setMeetingsDir(url)
+        meetingsDir = Paths.meetingsDir
+        recentDirs = Paths.recentMeetingsDirs
+        notice = "Saving transcripts to \(Paths.abbreviated(meetingsDir))"
+        refreshRecent()
+    }
+
+    func chooseLocation() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Save here"
+        panel.message = "Choose where meetPhreak saves meeting transcripts"
+        panel.directoryURL = FileManager.default.fileExists(atPath: meetingsDir.path)
+            ? meetingsDir : meetingsDir.deletingLastPathComponent()
+        if panel.runModal() == .OK, let url = panel.url { setLocation(url) }
+    }
+
+    func openMeetingsFolder() { NSWorkspace.shared.open(Paths.ensureMeetingsDir()) }
+
     func refreshRecent() {
         let fm = FileManager.default
-        let dirs = (try? fm.contentsOfDirectory(at: Paths.meetingsDir, includingPropertiesForKeys: nil)) ?? []
+        let dirs = (try? fm.contentsOfDirectory(at: meetingsDir, includingPropertiesForKeys: nil)) ?? []
         recent = dirs
             .filter { fm.fileExists(atPath: $0.appendingPathComponent("transcript.md").path) }
             .map { MeetingEntry(id: $0.lastPathComponent, folder: $0) }

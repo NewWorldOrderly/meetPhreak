@@ -51,6 +51,38 @@ struct RecorderPanel: View {
     }
 }
 
+/// "Save to" dropdown: default, recent folders, a folder picker, reset.
+struct SaveLocation: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("SAVE TO").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.magenta)
+            Menu {
+                Button("Default (\(Paths.abbreviated(Paths.defaultMeetingsDir)))") { model.setLocation(nil) }
+                let others = model.recentDirs.filter { $0.standardizedFileURL != model.meetingsDir.standardizedFileURL }
+                if !others.isEmpty {
+                    Divider()
+                    ForEach(others, id: \.path) { url in
+                        Button(Paths.abbreviated(url)) { model.setLocation(url) }
+                    }
+                }
+                Divider()
+                Button("Choose folder…") { model.chooseLocation() }
+                Button("Show in Finder") { model.openMeetingsFolder() }
+            } label: {
+                Text(Paths.abbreviated(model.meetingsDir))
+                    .font(.system(.callout, design: .monospaced))
+                    .lineLimit(1).truncationMode(.head)
+            }
+            .menuStyle(.borderlessButton)
+            .tint(Theme.yellow)
+            .help(model.meetingsDir.path)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 struct RecentList: View {
     @EnvironmentObject var model: AppModel
     var limit: Int
@@ -60,7 +92,7 @@ struct RecentList: View {
             HStack {
                 Text("RECENT").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.magenta)
                 Spacer()
-                Button("Open folder") { NSWorkspace.shared.open(Paths.meetingsDir) }.buttonStyle(SmallLinkStyle())
+                Button("Open folder") { model.openMeetingsFolder() }.buttonStyle(SmallLinkStyle())
             }
             if model.recent.isEmpty {
                 Text("No meetings yet.").foregroundStyle(.white.opacity(0.6)).font(.callout)
@@ -89,6 +121,7 @@ struct ContentView: View {
             }
             RecorderPanel()
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+            SaveLocation()
             RecentList(limit: 6)
         }
         .padding(22)
@@ -107,6 +140,7 @@ struct MenuPopover: View {
         VStack(spacing: 14) {
             RecorderPanel()
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+            SaveLocation()
             RecentList(limit: 3)
             Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
             HStack {

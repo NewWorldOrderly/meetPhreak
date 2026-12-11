@@ -4,11 +4,51 @@ public enum Paths {
     static var env: [String: String] { ProcessInfo.processInfo.environment }
     static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
 
-    /// Finished transcripts. Override with MEETPHREAK_MEETINGS_DIR.
+    public static var defaultMeetingsDir: URL { home.appendingPathComponent("Documents/Meetings") }
+
+    /// Settings shared by the app and the CLI. MEETPHREAK_SUITE lets tests use a throwaway store.
+    static let store = UserDefaults(suiteName: env["MEETPHREAK_SUITE"] ?? "app.meetphreak") ?? .standard
+
+    /// Where finished transcripts go. Order: MEETPHREAK_MEETINGS_DIR, then the folder chosen in the app,
+    /// then ~/Documents/Meetings.
     public static var meetingsDir: URL {
         if let p = env["MEETPHREAK_MEETINGS_DIR"] { return URL(fileURLWithPath: p) }
-        return home.appendingPathComponent("Documents/Meetings")
+        if let p = store.string(forKey: "meetingsDir"), !p.isEmpty { return URL(fileURLWithPath: p) }
+        return defaultMeetingsDir
     }
+
+    public static var meetingsDirIsDefault: Bool { meetingsDir.standardizedFileURL == defaultMeetingsDir.standardizedFileURL }
+
+    /// Folders used before, newest first, for the quick-switch menu.
+    public static var recentMeetingsDirs: [URL] {
+        (store.stringArray(forKey: "recentMeetingsDirs") ?? []).map { URL(fileURLWithPath: $0) }
+    }
+
+    /// Pass nil to go back to the default.
+    public static func setMeetingsDir(_ url: URL?) {
+        guard let url, url.standardizedFileURL != defaultMeetingsDir.standardizedFileURL else {
+            store.removeObject(forKey: "meetingsDir"); return
+        }
+        store.set(url.path, forKey: "meetingsDir")
+        var recent = (store.stringArray(forKey: "recentMeetingsDirs") ?? []).filter { $0 != url.path }
+        recent.insert(url.path, at: 0)
+        store.set(Array(recent.prefix(5)), forKey: "recentMeetingsDirs")
+    }
+
+    /// A chosen folder must already exist and be writable.
+    public static func isUsableFolder(_ url: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+            && FileManager.default.isWritableFile(atPath: url.path)
+    }
+
+    public static func ensureMeetingsDir() -> URL {
+        let d = meetingsDir
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    public static func abbreviated(_ url: URL) -> String { (url.path as NSString).abbreviatingWithTildeInPath }
 
     public static var supportDir: URL {
         if let p = env["MEETPHREAK_SUPPORT_DIR"] { return URL(fileURLWithPath: p) }

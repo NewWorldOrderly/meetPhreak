@@ -30,7 +30,7 @@ drawn by `scripts/IconGen.swift`; `scripts/make-icon.sh` regenerates `Resources/
 - **Local only.** Audio never leaves the Mac. The only network use is the one-time model download.
 - **Transcript is the product.** Audio is temporary: deleted only after the transcript is
   written successfully; kept if transcription fails so it can be retried.
-- **Data lives outside this repo:** `~/Documents/Meetings/YYYY-MM-DD_HHMM/`
+- **Data lives outside this repo:** `~/Documents/Meetings/YYYY-MM-DD_HHMM/` (default; changeable in the app)
   (`transcript.md`, `transcript.txt`, `transcript.srt`, `meta.json`). Nothing personal is committed.
 - **Two tracks:** mic = "You", system audio = "Them". Transcribed separately, merged by timestamp.
 
@@ -45,6 +45,8 @@ identification, meeting auto-detect, live captions.
 - **Menu bar icon hidden?** On a MacBook with a notch, macOS drops menu bar icons that don't fit, newest
   first. Hold ⌘ and drag other icons off the bar, or hide some under System Settings > Menu Bar. While
   recording, the Dock icon also gets a red dot and a "REC" badge, and ⌃⌥⌘R works regardless.
+- Save location: the **Save to** dropdown (window and popover) picks the folder, remembers recent ones, and
+  can reset to the default `~/Documents/Meetings`. Stored in the `app.meetphreak` defaults domain.
 - Recordings of 15 seconds or less are discarded entirely: no transcript, folder, or audio.
 - Give a meeting a title in the text box: the folder becomes `2026-12-11_1402 Weekly sync`.
 
