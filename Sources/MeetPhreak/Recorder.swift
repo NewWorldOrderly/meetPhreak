@@ -51,10 +51,9 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             if !(await AVCaptureDevice.requestAccess(for: .audio)) { throw RecorderError.micDenied }
         default: throw RecorderError.micDenied
         }
-        if !CGPreflightScreenCaptureAccess() {
-            _ = CGRequestScreenCaptureAccess()
-            throw RecorderError.screenDenied
-        }
+        // Screen recording is checked by actually trying to capture (see start); the up-front
+        // preflight call can report a stale "denied" until the app restarts.
+        if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
     }
 
     // MARK: start / stop
@@ -67,7 +66,12 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         micFirst = nil; sysFirst = nil; micFile = nil; sysFile = nil
 
         // System audio. Start first: it can fail on permissions, and the mic is cheap to start after.
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let content: SCShareableContent
+        do {
+            content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        } catch {
+            throw RecorderError.screenDenied
+        }
         guard let display = content.displays.first else { throw RecorderError.noDisplay }
         let config = SCStreamConfiguration()
         config.capturesAudio = true
@@ -79,7 +83,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let s = SCStream(filter: SCContentFilter(display: display, excludingWindows: []),
                          configuration: config, delegate: self)
         try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: sysQueue)
-        try await s.startCapture()
+        do { try await s.startCapture() } catch { throw RecorderError.screenDenied }
         stream = s
 
         // Microphone.

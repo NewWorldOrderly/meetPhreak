@@ -30,8 +30,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-# A stable signing identity keeps macOS permission grants across rebuilds. Ad-hoc ("-") works, but
-# macOS may ask for the permissions again after every rebuild.
-IDENTITY="${MEETPHREAK_SIGN_IDENTITY:--}"
+# Sign with the stable local certificate so macOS keeps the Microphone / Screen Recording grants across
+# rebuilds (scripts/make-signing-identity.sh creates it). Falls back to ad-hoc, which works but makes
+# macOS forget the permissions on every rebuild.
+scripts/make-signing-identity.sh || true
+IDENTITY="${MEETPHREAK_SIGN_IDENTITY:-meetPhreak Local Signing}"
+security find-identity -p codesigning | grep -q "$IDENTITY" || IDENTITY="-"
 codesign --force --sign "$IDENTITY" "$APP"
 echo "Built $APP (signed: $IDENTITY)"
