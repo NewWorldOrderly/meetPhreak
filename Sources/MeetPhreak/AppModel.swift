@@ -11,7 +11,8 @@ struct MeetingEntry: Identifiable {
 final class AppModel: ObservableObject {
     enum Phase { case idle, recording, transcribing }
 
-    @Published var phase: Phase = .idle
+    @Published var phase: Phase = .idle { didSet { updateDock() } }
+    @Published var title = ""
     @Published var elapsed: TimeInterval = 0
     @Published var error: String?
     @Published var notice: String?
@@ -55,16 +56,18 @@ final class AppModel: ObservableObject {
     private func stop() {
         timer?.invalidate(); timer = nil
         phase = .transcribing
+        let meetingTitle = title
         Task {
             let result = await recorder.stop()
             do {
                 let folder = try await Task.detached(priority: .userInitiated) { () -> URL in
                     let runner = try WhisperRunner()
                     return try Pipeline.run(tracks: result.tracks, startedAt: result.startedAt,
-                                            duration: result.duration, runner: runner,
+                                            duration: result.duration, title: meetingTitle, runner: runner,
                                             workDir: result.directory.appendingPathComponent("work"),
                                             deleteOnSuccess: result.directory)
                 }.value
+                title = ""
                 notice = "Saved \(folder.lastPathComponent)"
                 refreshRecent()
                 NSWorkspace.shared.open(folder.appendingPathComponent("transcript.md"))
@@ -74,6 +77,25 @@ final class AppModel: ObservableObject {
             phase = .idle
         }
     }
+
+    /// The menu bar can be too crowded to show our icon (the notch hides what doesn't fit), so recording
+    /// is also shown on the Dock: a red "REC" badge and a red dot on the icon.
+    private func updateDock() {
+        let recording = phase == .recording
+        NSApplication.shared.dockTile.badgeLabel = recording ? "REC" : nil
+        NSApplication.shared.applicationIconImage = recording ? Self.recordingIcon : nil
+    }
+
+    static let recordingIcon: NSImage? = {
+        guard let base = NSApplication.shared.applicationIconImage else { return nil }
+        return NSImage(size: NSSize(width: 512, height: 512), flipped: false) { r in
+            base.draw(in: r)
+            let rect = NSRect(x: r.maxX - 150, y: r.maxY - 150, width: 112, height: 112)
+            NSColor.white.setFill(); NSBezierPath(ovalIn: rect.insetBy(dx: -14, dy: -14)).fill()
+            Theme.nsHot.setFill(); NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
+    }()
 
     func refreshRecent() {
         let fm = FileManager.default

@@ -36,4 +36,12 @@ let a = try! Paths.uniqueFolder(in: tmp, name: "x")
 let b = try! Paths.uniqueFolder(in: tmp, name: "x")
 check(a.lastPathComponent == "x" && b.lastPathComponent == "x-2", "unique folder adds suffix")
 
+check(Paths.safeTitle("  Q4 / budget: review?  ") == "Q4 budget review", "safeTitle strips path characters")
+check(Paths.safeTitle("../../etc") == "etc", "safeTitle blocks leading dots")
+check(Paths.safeTitle(String(repeating: "x", count: 200)).count == 80, "safeTitle caps length")
+let d = Date(timeIntervalSince1970: 0)
+check(Paths.folderName(for: d, title: "  ").count == Paths.folderName(for: d).count, "blank title keeps the plain date name")
+check(Paths.folderName(for: d, title: "Sync").hasSuffix("_" + Paths.folderName(for: d).split(separator: "_").last! + " Sync"), "title is appended after the date")
+check(Formatting.markdown(s, title: "T", duration: 5, date: "2026-12-11 14:02").contains("Date: 2026-12-11 14:02\nDuration"), "markdown date line")
+
 exit(failures == 0 ? 0 : 1)

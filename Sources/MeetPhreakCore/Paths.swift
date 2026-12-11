@@ -31,11 +31,24 @@ public enum Paths {
             .first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    public static func folderName(for date: Date) -> String {
+    /// "2026-12-11_1402", or "2026-12-11_1402 Weekly sync" when a title is given.
+    public static func folderName(for date: Date, title: String? = nil) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd_HHmm"
-        return f.string(from: date)
+        let base = f.string(from: date)
+        let t = safeTitle(title ?? "")
+        return t.isEmpty ? base : "\(base) \(t)"
+    }
+
+    /// Makes a user-typed title safe to use in a folder name.
+    public static func safeTitle(_ raw: String) -> String {
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)
+        let cleaned = raw.unicodeScalars.map { bad.contains($0) ? " " : String($0) }.joined()
+        let collapsed = cleaned.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        var out = String(collapsed.prefix(80)).trimmingCharacters(in: .whitespaces)
+        while out.hasPrefix(".") || out.hasPrefix(" ") { out.removeFirst() }
+        return out
     }
 
     /// Creates a new folder under `parent`, adding -2, -3... if the name is taken.

@@ -19,6 +19,7 @@ public enum Pipeline {
         tracks: [RecordedTrack],
         startedAt: Date,
         duration: TimeInterval?,
+        title: String? = nil,
         runner: WhisperRunner,
         workDir: URL,
         deleteOnSuccess: URL? = nil
@@ -36,13 +37,15 @@ public enum Pipeline {
         guard !segments.isEmpty else { throw MeetPhreakError.noSpeech }
 
         let total = duration ?? (segments.map(\.end).max() ?? 0)
-        let folder = try Paths.uniqueFolder(in: Paths.meetingsDir, name: Paths.folderName(for: startedAt))
+        let cleanTitle = Paths.safeTitle(title ?? "")
+        let folder = try Paths.uniqueFolder(in: Paths.meetingsDir, name: Paths.folderName(for: startedAt, title: cleanTitle))
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
         df.dateFormat = "yyyy-MM-dd HH:mm"
-        let title = "Meeting \(df.string(from: startedAt))"
+        let when = df.string(from: startedAt)
+        let heading = cleanTitle.isEmpty ? "Meeting \(when)" : cleanTitle
 
-        try Formatting.markdown(segments, title: title, duration: total)
+        try Formatting.markdown(segments, title: heading, duration: total, date: when)
             .write(to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8)
         try Formatting.plainText(segments)
             .write(to: folder.appendingPathComponent("transcript.txt"), atomically: true, encoding: .utf8)
@@ -52,6 +55,7 @@ public enum Pipeline {
         let meta: [String: Any] = [
             "started_at": ISO8601DateFormatter().string(from: startedAt),
             "duration_seconds": Int(total),
+            "title": cleanTitle,
             "model": runner.model.lastPathComponent,
             "language": runner.language,
             "tracks": tracks.map { $0.speaker.rawValue },

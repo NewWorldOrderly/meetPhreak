@@ -11,8 +11,10 @@ public enum Formatting {
         return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, (ms % 3_600_000) / 60_000, (ms % 60_000) / 1000, ms % 1000)
     }
 
-    public static func markdown(_ segments: [Segment], title: String, duration: TimeInterval) -> String {
-        var out = "# \(title)\n\nDuration: \(hms(duration))\n\n"
+    public static func markdown(_ segments: [Segment], title: String, duration: TimeInterval, date: String? = nil) -> String {
+        var out = "# \(title)\n\n"
+        if let date { out += "Date: \(date)\n" }
+        out += "Duration: \(hms(duration))\n\n"
         for s in Merge.coalesce(segments) {
             out += "**[\(hms(s.start))] \(s.speaker.rawValue):** \(s.text)\n\n"
         }

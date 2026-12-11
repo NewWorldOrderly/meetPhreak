@@ -71,6 +71,10 @@ enum Snapshot {
         model.phase = .recording; model.elapsed = 754
         render(ContentView(), "window-recording.png")
         render(MenuPopover(), "popover-recording.png")
+        if let dock = AppModel.recordingIcon, let t = dock.tiffRepresentation,
+           let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) {
+            try? p.write(to: dir.appendingPathComponent("dock-recording.png"))
+        }
         for (n, rec) in [("idle", false), ("rec", true)] {
             let img = MenuIcon.image(recording: rec, template: false, tint: .white, size: 64)
             if let t = img.tiffRepresentation, let p = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) {

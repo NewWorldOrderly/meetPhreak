@@ -11,6 +11,16 @@ struct RecorderPanel: View {
                 .foregroundStyle(model.phase == .recording ? Theme.hot : Theme.yellow)
                 .shadow(color: (model.phase == .recording ? Theme.hot : Theme.magenta).opacity(0.8), radius: 8)
 
+            TextField("Meeting title (optional)", text: $model.title)
+                .textFieldStyle(.plain)
+                .font(.system(.body, design: .monospaced))
+                .foregroundStyle(.white)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Theme.ink.opacity(0.6)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.magenta.opacity(0.6), lineWidth: 1))
+                .disabled(model.phase == .transcribing)
+                .onSubmit { }
+
             Button(action: model.toggle) {
                 Label(title, systemImage: model.phase == .recording ? "stop.fill" : "record.circle")
             }
