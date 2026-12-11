@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 source scripts/sdk.sh; pick_sdk
 
 APP="build/meetPhreak.app"
-rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 
 swiftc -sdk "$SDK" -O -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -o "$APP/Contents/MacOS/meetPhreak" Sources/MeetPhreakCore/*.swift Sources/MeetPhreak/*.swift
@@ -17,6 +18,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleName</key><string>meetPhreak</string>
   <key>CFBundleDisplayName</key><string>meetPhreak</string>
   <key>CFBundleIdentifier</key><string>app.meetphreak</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleExecutable</key><string>meetPhreak</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

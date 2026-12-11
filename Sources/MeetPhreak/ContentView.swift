@@ -1,69 +1,113 @@
 import SwiftUI
 
-struct ContentView: View {
+/// Timer, big record button and status. Shared by the main window and the menu bar popover.
+struct RecorderPanel: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text(clock(model.elapsed))
+        VStack(spacing: 14) {
+            Text(Formatting.hms(model.elapsed))
                 .font(.system(size: 44, weight: .light, design: .monospaced))
-                .foregroundStyle(model.phase == .recording ? .red : .primary)
+                .foregroundStyle(model.phase == .recording ? Theme.hot : Theme.yellow)
+                .shadow(color: (model.phase == .recording ? Theme.hot : Theme.magenta).opacity(0.8), radius: 8)
 
             Button(action: model.toggle) {
-                Label(buttonTitle, systemImage: model.phase == .recording ? "stop.circle.fill" : "record.circle")
-                    .font(.title3).frame(maxWidth: .infinity)
+                Label(title, systemImage: model.phase == .recording ? "stop.fill" : "record.circle")
             }
-            .controlSize(.large)
-            .buttonStyle(.borderedProminent)
-            .tint(model.phase == .recording ? .red : .accentColor)
+            .buttonStyle(NeonButtonStyle(recording: model.phase == .recording))
             .disabled(model.phase == .transcribing)
 
-            Text("Shortcut: ⌃⌥⌘R").font(.caption).foregroundStyle(.secondary)
+            Text("Shortcut  ⌃⌥⌘R").font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.magenta)
 
             if model.phase == .transcribing {
-                HStack { ProgressView().controlSize(.small); Text("Transcribing on this Mac…") }
+                HStack { ProgressView().controlSize(.small).tint(Theme.yellow)
+                         Text("Transcribing on this Mac…") }
+                    .foregroundStyle(Theme.yellow).font(.callout)
             }
-            if let n = model.notice { Text(n).foregroundStyle(.green).font(.callout) }
+            if let n = model.notice { Text(n).foregroundStyle(Theme.yellow).font(.callout) }
             if let e = model.error {
-                Text(e).foregroundStyle(.red).font(.callout).textSelection(.enabled)
+                Text(e).foregroundStyle(Theme.hot).font(.callout).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
 
-            Divider()
+    private var title: String {
+        switch model.phase {
+        case .idle: return "START RECORDING"
+        case .recording: return "STOP + TRANSCRIBE"
+        case .transcribing: return "TRANSCRIBING…"
+        }
+    }
+}
+
+struct RecentList: View {
+    @EnvironmentObject var model: AppModel
+    var limit: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Recent").font(.headline)
+                Text("RECENT").font(.system(.caption, design: .monospaced).weight(.bold)).foregroundStyle(Theme.magenta)
                 Spacer()
-                Button("Open folder") { NSWorkspace.shared.open(Paths.meetingsDir) }.buttonStyle(.link)
+                Button("Open folder") { NSWorkspace.shared.open(Paths.meetingsDir) }.buttonStyle(SmallLinkStyle())
             }
             if model.recent.isEmpty {
-                Text("No meetings yet.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("No meetings yet.").foregroundStyle(.white.opacity(0.6)).font(.callout)
             } else {
-                ScrollView {
-                    VStack(spacing: 6) {
-                        ForEach(model.recent) { m in
-                            HStack {
-                                Text(m.id).font(.system(.body, design: .monospaced))
-                                Spacer()
-                                Button("Transcript") { NSWorkspace.shared.open(m.transcript) }
-                                Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([m.folder]) }
-                            }
-                        }
+                ForEach(model.recent.prefix(limit)) { m in
+                    HStack {
+                        Text(m.id).font(.system(.callout, design: .monospaced)).foregroundStyle(.white)
+                        Spacer()
+                        Button("Transcript") { NSWorkspace.shared.open(m.transcript) }.buttonStyle(SmallLinkStyle())
+                        Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([m.folder]) }
+                            .buttonStyle(SmallLinkStyle())
                     }
                 }
-                .frame(height: 160)
             }
         }
-        .padding(20)
-        .frame(width: 420)
     }
+}
 
-    private var buttonTitle: String {
-        switch model.phase {
-        case .idle: return "Start recording"
-        case .recording: return "Stop and transcribe"
-        case .transcribing: return "Transcribing…"
+struct ContentView: View {
+    var body: some View {
+        VStack(spacing: 18) {
+            HStack(spacing: 8) {
+                Image(nsImage: MenuIcon.image(recording: false, template: false, tint: Theme.nsYellow))
+                Text("meetPhreak").font(.system(.title3, design: .monospaced).weight(.bold)).foregroundStyle(Theme.yellow)
+                Spacer()
+            }
+            RecorderPanel()
+            Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+            RecentList(limit: 6)
         }
+        .padding(22)
+        .frame(width: 400)
+        .background(Theme.background)
+        .preferredColorScheme(.dark)
     }
+}
 
-    private func clock(_ t: TimeInterval) -> String { Formatting.hms(t) }
+/// The menu bar popover: the same controls, compact.
+struct MenuPopover: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 14) {
+            RecorderPanel()
+            Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+            RecentList(limit: 3)
+            Rectangle().fill(Theme.magenta.opacity(0.4)).frame(height: 1)
+            HStack {
+                Button("Open window") { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
+                Spacer()
+                Button("Quit") { NSApplication.shared.terminate(nil) }
+            }.buttonStyle(SmallLinkStyle())
+        }
+        .padding(18)
+        .frame(width: 340)
+        .background(Theme.background)
+        .preferredColorScheme(.dark)
+    }
 }
