@@ -22,19 +22,32 @@ final class AppModel: ObservableObject {
     @Published var userName = Paths.hasUserName ? Paths.userName : ""
     @Published var recentDirs = Paths.recentMeetingsDirs
 
+    let downloader = ModelDownloader()
+    @Published var modelState: ModelDownloader.State = .checking
     private let recorder = Recorder()
     private var timer: Timer?
     private var hotKey: HotKey?
 
     init() {
         refreshRecent()
+        startModelCheck()
         recorder.onFailure = { [weak self] msg in Task { @MainActor in self?.error = msg } }
         hotKey = HotKey { [weak self] in Task { @MainActor in self?.toggle() } }
     }
 
+    var canStart: Bool { phase == .idle && modelState == .ready }
+
+    func startModelCheck() {
+        downloader.start()
+        // mirror the downloader's state so views update
+        Task { for await s in downloader.$state.values { modelState = s } }
+    }
+
+    func retryModel() { downloader.start() }
+
     func toggle() {
         switch phase {
-        case .idle: start()
+        case .idle: if canStart { start() }
         case .recording: stop()
         case .transcribing: break
         }

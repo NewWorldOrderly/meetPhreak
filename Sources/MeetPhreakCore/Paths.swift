@@ -80,10 +80,14 @@ public enum Paths {
 
     public static var language: String { env["MEETPHREAK_LANG"] ?? "en" }
 
+    /// The engine bundled inside the app, else (when developing) a Homebrew install.
+    /// MEETPHREAK_ENGINE can point at a directory containing bin/whisper-cli.
     public static func whisperCLI() -> URL? {
-        let candidates = ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"]
-        return candidates.map { URL(fileURLWithPath: $0) }
-            .first { FileManager.default.isExecutableFile(atPath: $0.path) }
+        var candidates: [URL] = []
+        if let e = env["MEETPHREAK_ENGINE"] { candidates.append(URL(fileURLWithPath: e).appendingPathComponent("bin/whisper-cli")) }
+        if let r = Bundle.main.resourceURL { candidates.append(r.appendingPathComponent("engine/bin/whisper-cli")) }
+        candidates += ["/opt/homebrew/bin/whisper-cli", "/usr/local/bin/whisper-cli"].map { URL(fileURLWithPath: $0) }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
     /// "2026-12-11_1402", or "2026-12-11_1402 Weekly sync" when a title is given.

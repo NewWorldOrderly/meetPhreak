@@ -36,5 +36,8 @@ PLIST
 scripts/make-signing-identity.sh || true
 IDENTITY="${MEETPHREAK_SIGN_IDENTITY:-meetPhreak Local Signing}"
 security find-identity -p codesigning | grep -q "$IDENTITY" || IDENTITY="-"
+# Bundle the transcription engine so the app runs on a Mac without Homebrew.
+scripts/bundle-engine.sh "$APP/Contents/Resources/engine" "$IDENTITY"
+
 codesign --force --sign "$IDENTITY" "$APP"
 echo "Built $APP (signed: $IDENTITY)"

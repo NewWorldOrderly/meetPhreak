@@ -1,13 +1,12 @@
 #!/bin/bash
-# Installs meetPhreak on this Mac: whisper.cpp, the speech model, and the app.
+# Builds meetPhreak from source and installs it on this Mac (for developers; everyone else should use
+# get.sh, which installs the prebuilt app). The speech model downloads itself on first launch.
 # Usage: ./install.sh        (safe to re-run; it skips what is already done)
 #        ./install.sh uninstall   (removes the app; keeps your transcripts and the model)
 set -euo pipefail
 cd "$(dirname "$0")"
 
 SUPPORT="$HOME/Library/Application Support/meetPhreak"
-MODEL="$SUPPORT/models/ggml-large-v3-turbo.bin"
-MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin"
 
 if [ "${1:-}" = "uninstall" ]; then
   rm -rf /Applications/meetPhreak.app
@@ -25,14 +24,8 @@ if ! xcode-select -p >/dev/null 2>&1 || ! command -v swiftc >/dev/null; then
 fi
 command -v brew >/dev/null || { echo "Homebrew is required: https://brew.sh" >&2; exit 1; }
 
-echo "==> whisper.cpp"
+echo "==> whisper.cpp (build-time only: its engine is copied into the app)"
 brew list whisper-cpp >/dev/null 2>&1 || brew install whisper-cpp
-
-echo "==> speech model (1.5 GB, one time)"
-mkdir -p "$(dirname "$MODEL")"
-if [ ! -f "$MODEL" ] || [ "$(stat -f%z "$MODEL")" -lt 1000000000 ]; then
-  curl -L --fail -C - -o "$MODEL" "$MODEL_URL"
-fi
 
 echo "==> building the app"
 ./build.sh

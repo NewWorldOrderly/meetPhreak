@@ -29,7 +29,10 @@ struct RecorderPanel: View {
                 Label(title, systemImage: model.phase == .recording ? "stop.fill" : "record.circle")
             }
             .buttonStyle(NeonButtonStyle(recording: model.phase == .recording))
-            .disabled(model.phase == .transcribing)
+            .disabled(model.phase == .transcribing || (model.phase == .idle && !model.canStart))
+            .opacity(model.phase == .idle && !model.canStart ? 0.45 : 1)
+
+            ModelStatus()
 
             Text("Shortcut  ⌃⌥⌘R").font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.magenta)
 
@@ -83,6 +86,34 @@ struct SaveLocation: View {
             .tint(Theme.yellow)
             .help(model.meetingsDir.path)
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// First-launch setup: the speech model is a one-time 1.5 GB download.
+struct ModelStatus: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        switch model.modelState {
+        case .ready:
+            EmptyView()
+        case .checking:
+            Text("Checking setup…").foregroundStyle(Theme.magenta).font(.callout)
+        case .downloading(let f):
+            VStack(spacing: 6) {
+                ProgressView(value: f).tint(Theme.yellow)
+                Text("Downloading the speech model, one time only (1.5 GB): \(Int(f * 100))%")
+                    .font(.callout).foregroundStyle(Theme.yellow).multilineTextAlignment(.center)
+            }
+        case .verifying:
+            HStack { ProgressView().controlSize(.small).tint(Theme.yellow)
+                     Text("Checking the download…") }.foregroundStyle(Theme.yellow).font(.callout)
+        case .failed(let msg):
+            VStack(spacing: 6) {
+                Text(msg).foregroundStyle(Theme.hot).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Button("Retry download") { model.retryModel() }.buttonStyle(SmallLinkStyle())
+            }
         }
     }
 }
