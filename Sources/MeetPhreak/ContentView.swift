@@ -36,6 +36,13 @@ struct RecorderPanel: View {
 
             Text("Shortcut  ⌃⌥⌘R").font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.magenta)
 
+            // A quiet reminder only: no dialog, no checkbox, nothing to dismiss. Never blocks recording.
+            if model.phase == .idle {
+                Text("Tell everyone on the call you're recording.")
+                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.42))
+                    .help("Some places require everyone's consent to record a call.")
+            }
+
             if model.phase == .transcribing {
                 HStack { ProgressView().controlSize(.small).tint(Theme.yellow)
                          Text("Transcribing on this Mac…") }

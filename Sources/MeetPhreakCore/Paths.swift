@@ -7,7 +7,12 @@ public enum Paths {
     public static var defaultMeetingsDir: URL { home.appendingPathComponent("Documents/Meetings") }
 
     /// Settings shared by the app and the CLI. MEETPHREAK_SUITE lets tests use a throwaway store.
-    static let store = UserDefaults(suiteName: env["MEETPHREAK_SUITE"] ?? "app.meetphreak") ?? .standard
+    static let store: UserDefaults = {
+        let suite = env["MEETPHREAK_SUITE"] ?? "app.meetphreak"
+        // Inside the app, its own settings domain is simply the standard one; the CLI opens it by name.
+        if Bundle.main.bundleIdentifier == suite { return .standard }
+        return UserDefaults(suiteName: suite) ?? .standard
+    }()
 
     /// Where finished transcripts go. Order: MEETPHREAK_MEETINGS_DIR, then the folder chosen in the app,
     /// then ~/Documents/Meetings.

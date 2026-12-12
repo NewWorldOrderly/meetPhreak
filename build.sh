@@ -6,7 +6,7 @@ source scripts/sdk.sh; pick_sdk
 
 APP="build/meetPhreak.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp Resources/AppIcon.icns "$APP/Contents/Resources/"
+cp Resources/AppIcon.icns LICENSE THIRD_PARTY_NOTICES.txt "$APP/Contents/Resources/"
 
 swiftc -sdk "$SDK" -O -parse-as-library -target "$(uname -m)-apple-macos14.0" \
   -o "$APP/Contents/MacOS/meetPhreak" Sources/MeetPhreakCore/*.swift Sources/MeetPhreak/*.swift

@@ -68,3 +68,12 @@ identification, meeting auto-detect, live captions.
 - The app is signed ad-hoc: after a rebuild macOS may ask for the permissions again.
 - macOS 15 re-confirms Screen & System Audio Recording roughly monthly.
 - `meetphreak-cli transcribe --you a.wav --them b.wav` runs the same pipeline on existing audio.
+
+## License and responsible use
+
+meetPhreak is MIT-licensed (`LICENSE`). Bundled third-party components and the downloaded model are listed
+in `THIRD_PARTY_NOTICES.txt`, which is also inside the app.
+
+Recording a call may require every participant's consent, depending on where they are, and some employers
+and contracts forbid it. Tell people you're recording. The app shows a small reminder under the record
+button but never blocks or interrupts recording. This is not legal advice.
